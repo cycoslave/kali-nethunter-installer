@@ -54,11 +54,11 @@ dl_apps = {
     ],
 
     # Store: https://store.nethunter.com/packages/com.offsec.nhterm/
-    # APK  : https://store.nethunter.com/repo/com.offsec.nhterm_2025110400.apk -> https://store.nethunter.com/NetHunterTerminal.apk
+    # APK  : https://store.nethunter.com/repo/com.offsec.nhterm_2026010400.apk -> https://store.nethunter.com/NetHunterTerminal.apk
     # VCS  : https://gitlab.com/kalilinux/nethunter/apps/kali-nethunter-term
     "NetHunterTerminal": [
         "https://store.nethunter.com/NetHunterTerminal.apk",
-        "42aaf25ad8d21c6881d1b6c90eb0b47887db4f7bc6bee7eaa695d4d9abcf6d0863e0455ca6b7f135d4af1e08fe4d3ccd277fe8cf983c69c10f9cabd4b76aa281",
+        "c95d5e4e4566f93f79cb3e9cdb0f10785085320dfb4e1fd1a112cacbd676c8eeb5a418edc91946efc0c350ba5e8ecabf0a060fed8e1900eb3d46af2e9c86c3a0",
     ],
 
     # Store: https://store.nethunter.com/packages/com.offsec.nethunter.kex/
