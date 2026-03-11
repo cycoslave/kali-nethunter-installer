@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 
-GIT_ACCOUNT=kalilinux
-GIT_REPOSITORY=nethunter/build-scripts/kali-nethunter-kernels
+GIT_ACCOUNT=cycoslave
+GIT_REPOSITORY=kali-nethunter-kernels
 
 ABORT() {
   [ "$1" ] && echo "Error: $*" >&2
@@ -46,9 +46,9 @@ printf "[?] Would you like to use SSH authentication (faster, but requires a Git
 read -r choice
 case $choice in
   y*|Y*)
-    cloneurl="git@gitlab.com:${GIT_ACCOUNT}/${GIT_REPOSITORY}" ;;
+    cloneurl="git@github.com:${GIT_ACCOUNT}/${GIT_REPOSITORY}" ;;
   *)
-    cloneurl="https://gitlab.com/${GIT_ACCOUNT}/${GIT_REPOSITORY}.git" ;;
+    cloneurl="https://github.com/${GIT_ACCOUNT}/${GIT_REPOSITORY}.git" ;;
 esac
 
 clonecmd="${clonecmd} $cloneurl kernels"
