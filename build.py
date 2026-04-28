@@ -1127,6 +1127,7 @@ def main():
     elif args.installer:
         setup_installer(True)
 
+        shutil.copy("boot-patcher/META-INF/com/google/android/update-binary-magisk-kernel", os.path.join(tmp_path, "boot-patcher/META-INF/com/google/android/update-binary"))
         zip(os.path.join(tmp_path, "boot-patcher"), file_tag)
 
         print("[+] Created kernel installer: " + file_tag)
