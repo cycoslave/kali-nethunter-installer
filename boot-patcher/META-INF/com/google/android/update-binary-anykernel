@@ -304,7 +304,7 @@ do_devicecheck() {
     done;
   done;
   if [ ! "$match" ]; then
-    abort " " "Unsupported device. Aborting...";
+    abort " " "Unsupported device or codename not found. Aborting...";
   fi;
 }
 int2ver() {
