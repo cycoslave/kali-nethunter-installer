@@ -282,6 +282,36 @@ def download_nethunter_apps():
     print("[+] Finished downloading all NetHunter apps")
 
 
+def fetch_published_sha256(sums_url, target_filename):
+    try:
+        r = requests.get(sums_url, headers=dl_headers, timeout=15)
+        r.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        abort("Could not fetch published hashes from %s: %s" % (sums_url, e))
+
+    for line in r.text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 1)
+        if len(parts) != 2:
+            continue
+        published_hash, name = parts[0], parts[1].lstrip("*").strip()
+        # SHA256 hex digest is exactly 64 chars
+        if len(published_hash) == 64 and name == target_filename:
+            return published_hash.lower()
+
+    abort("%s not listed in %s - cannot verify integrity" % (target_filename, sums_url))
+
+
+def sha256_of_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(8192), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def download_rootfs(fs_size):
     global arch
     global args
@@ -314,7 +344,17 @@ def download_rootfs(fs_size):
         print("[+] Found local Kali %s %s rootfs: %s (SHA512: %s)" % (fs_arch, fs_size, fs_localpath, fs_hash.hexdigest()))
     else:
         print("[i] Downloading Kali %s %s rootfs (last-snapshot)" % (fs_arch, fs_size))
-        download(fs_url, fs_localpath, False)  # TODO: We should add SHA512 retrieval function
+        # Fail-closed: Fetch the published SHA256SUMS BEFORE downloading.
+        #              If unreachable or doesn't list this rootfs, abort rather than silently downloading an unverified tarball.
+        expected_sha256 = fetch_published_sha256(fs_host + "SHA256SUMS", fs_file)
+        print("[i]   Expected SHA256: " + expected_sha256)
+        download(fs_url, fs_localpath, False)
+        actual_sha256 = sha256_of_file(fs_localpath)
+        print("[i]     Actual SHA256: " + actual_sha256)
+        if actual_sha256 != expected_sha256:
+            os.remove(fs_localpath)
+            abort("SHA256 mismatch for %s - downloaded file deleted" % fs_file)
+        print("[+]   Hash matches: OK")
 
     print("[+] Finished downloading Kali rootfs")
 
