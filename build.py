@@ -111,7 +111,7 @@ def copytree(src, dst):
         global IgnoredFiles
         for pattern in IgnoredFiles:
             if fnmatch.fnmatch(f, pattern):
-                return
+                return False
         return True
 
     for sdir, subdirs, files in os.walk(src):
@@ -818,12 +818,12 @@ def main():
     kernels = []
     for element in yml:
         for device_model in element.keys():
-            for kernel in element[device_model].get('kernels', default):
-                kernels.append(kernel.get('id', default))
+            for k in element[device_model].get('kernels', default):
+                kernels.append(k.get('id', default))
 
     help_device = "Allowed kernel IDs: \n"
-    for kernel in kernels:
-        help_device += "    %s\n" % kernel
+    for kernel_id in kernels:
+        help_device += "    %s\n" % kernel_id
 
     parser = argparse.ArgumentParser(
         description="Kali NetHunter Installer (flashable zip script builder)"
