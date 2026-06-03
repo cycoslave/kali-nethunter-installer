@@ -708,13 +708,13 @@ def cleanup(domsg=False):
 
 def done():
     cleanup()
-    exit(0)
+    sys.exit(0)
 
 
 def abort(err):
     print("[-] Error: " + err, file=sys.stderr)
     cleanup(True)
-    exit(1)
+    sys.exit(1)
 
 
 def scan_kernel_image():
