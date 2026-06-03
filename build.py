@@ -32,7 +32,6 @@
 ##   OR
 ##   $ python3 -m venv .env; source .env/bin/activate; python3 -m pip install requests pyyaml
 
-from __future__ import print_function
 import argparse
 import datetime
 import fnmatch
@@ -1155,15 +1154,13 @@ def main():
         if args.rootfs:
             download_rootfs(args.rootfs)
 
-        # We don't need the apps or SuperSU if we are only building the kernel installer
-        if not args.installer:
-            download_nethunter_apps()
-            copytree(os.path.join("data", "apps"), os.path.join(tmp_path, "data", "app"))
+        download_nethunter_apps()
+        copytree(os.path.join("data", "apps"), os.path.join(tmp_path, "data", "app"))
 
-            # Download SuperSU if we want it
-            if args.supersu:
-                download_supersu()
-                shutil.copy(os.path.join("data", "supersu", "supersu.zip"), os.path.join(tmp_path, "supersu.zip"))
+        # Download SuperSU if we want it
+        if args.supersu:
+            download_supersu()
+            shutil.copy(os.path.join("data", "supersu", "supersu.zip"), os.path.join(tmp_path, "supersu.zip"))
 
     #
     # Do actions
