@@ -442,7 +442,7 @@ def read_key(key, default=""):
                 if android == version.get('android', default):
                     return version.get(key, default).replace('"', "")
         return YAML.get(key, default)
-    except:
+    except (NameError, KeyError, AttributeError, TypeError):
         return default
 
 
