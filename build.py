@@ -387,7 +387,7 @@ def check_rootfs(fs_size, dst):
                 args.rootfs = rootfs_replacement
         return dst, args
     except Exception as e:
-        print("[-] IOError = " + e.reason, file=sys.stderr)
+        print("[-] IOError = " + str(e), file=sys.stderr)
         abort('Unable to read rootfs file')
 
 def zip_rootfs(fs_size, dst):
@@ -405,7 +405,7 @@ def zip_rootfs(fs_size, dst):
         print("[+]   Added: " + fs_file)
         zf.close()
     except IOError as e:
-        print("[-] IOError = " + e.reason, file=sys.stderr)
+        print("[-] IOError = " + str(e), file=sys.stderr)
         abort('Unable to add to the zip file')
 
     print("[+] Finished adding rootfs")
@@ -425,7 +425,7 @@ def zip(src, dst):
                 print("[+]   Added: " + arcname)
         zf.close()
     except IOError as e:
-        print("[-] IOError = " + e.reason, file=sys.stderr)
+        print("[-] IOError = " + str(e), file=sys.stderr)
         abort('Unable to create the zip file')
 
     print("[+] Finished creating zip")
