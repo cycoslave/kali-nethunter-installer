@@ -910,7 +910,7 @@ def main():
             "You seem to be having trouble deciding whether you want the kernel installer or not: --installer // --no-installer"
         )
     if args.kernel and args.generic:
-        abort('The device and generic switches are mutually exclusive: --device // --generic')
+        abort('The kernel and generic switches are mutually exclusive: --kernel // --generic')
 
     if args.kernel:
         if args.kernel in kernels:
