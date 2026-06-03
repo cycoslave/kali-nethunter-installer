@@ -296,7 +296,6 @@ def download_rootfs(fs_size):
         os.makedirs(fs_path)
     fs_localpath = os.path.join(fs_path, "kalifs-{}-{}.tar.xz".format(fs_size, fs_arch))
 
-
     if args.force_download:
         # For force re-download, remove previous rootfs
         print("[i] Force re-downloading Kali %s %s rootfs" % (fs_arch, fs_size))
@@ -539,7 +538,6 @@ def setup_installer(standalone=False):
         "Image.fit",
     ]
 
-
     kernel_found = False
 
     for kernel_image in kernel_images:
@@ -618,7 +616,6 @@ def setup_installer(standalone=False):
         )
 
     print("[+] Finished setting up kernel installer (boot-patcher)")
-
 
 
 def setup_nethunter():
@@ -994,7 +991,6 @@ def main():
 
     print("[i] Android version: " + android) # Will be empty if --generic
 
-
     if args.force:
         print("[i] Force creation: true")
 
@@ -1017,12 +1013,7 @@ def main():
 
     if args.supersu:
         print("[i] Include SuperSU: true")
-        if android != "kitkat" or \
-           android != "lollipop" or \
-           android != "marshmallow" or \
-           android != "nougat" or \
-           android != "oreo" or \
-           android != "pie":
+        if android not in ("kitkat", "lollipop", "marshmallow", "nougat", "oreo", "pie"):
             print("[-]   Warning: SuperSU is EOL and only really works on Android Pie (9) or lower", file=sys.stderr)
 
     x = args.release if args.release else TimeStamp
