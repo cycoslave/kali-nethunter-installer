@@ -4,10 +4,28 @@
 ## Script to build/compile/merge Kali NetHunter installer per device model's kernel id
 ##
 ## Usage:
-##   $ ./$0 -i <input file> -o <output directory> -r <release>
+##   $ ./build.py -k <kernel-id> --<android-version> [--rootfs <size>] [--release <version>] [options]
 ##
-## E.g.:
-##   $ ./build.py -d hammerhead --marshmallow --rootfs full --release 2024.3
+## Common options:
+##   -k, --kernel <id>        Kernel ID from kernels/devices.yml (e.g. hammerhead)
+##   -g, --generic <arch>     Build a generic installer (modifies ramdisk only)
+##   --<android>              Android version: --kitkat/-4 ... --sixteen/-16, or --wearos/-w
+##   -fs, --rootfs <size>     Bundle Kali rootfs: full | minimal | nano
+##   -r, --release <version>  NetHunter release version (defaults to a timestamp)
+##   -u, --uninstaller        Build an uninstaller zip instead
+##   -i, --installer          Build only the kernel installer (boot-patcher)
+##       --no-installer       Build without the kernel installer
+##       --no-branding        Build without wallpaper / boot animation
+##       --no-freespace-check Build without the free-space check
+##   -su, --supersu           Include SuperSU (Android <= 9 only)
+##   -f, --force-download     Force re-downloading external resources
+##       --force              Force zip creation even when not recommended
+##
+## Examples:
+##   $ ./build.py -k hammerhead --marshmallow --rootfs full --release 2026.2
+##   $ ./build.py -g arm64 --thirteen
+##   $ ./build.py --uninstaller --release 2026.2
+##   $ ./build.py -i -k hammerhead --marshmallow
 ##
 ## Dependencies:
 ##   $ sudo apt -y install python3 python3-requests python3-yaml
@@ -278,6 +296,7 @@ def download_rootfs(fs_size):
         os.makedirs(fs_path)
     fs_localpath = os.path.join(fs_path, "kalifs-{}-{}.tar.xz".format(fs_size, fs_arch))
 
+
     if args.force_download:
         # For force re-download, remove previous rootfs
         print("[i] Force re-downloading Kali %s %s rootfs" % (fs_arch, fs_size))
@@ -520,6 +539,7 @@ def setup_installer(standalone=False):
         "Image.fit",
     ]
 
+
     kernel_found = False
 
     for kernel_image in kernel_images:
@@ -598,6 +618,7 @@ def setup_installer(standalone=False):
         )
 
     print("[+] Finished setting up kernel installer (boot-patcher)")
+
 
 
 def setup_nethunter():
@@ -972,6 +993,7 @@ def main():
         print("[i] Kernel ID: " + kernel)
 
     print("[i] Android version: " + android) # Will be empty if --generic
+
 
     if args.force:
         print("[i] Force creation: true")
