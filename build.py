@@ -410,7 +410,7 @@ def zip_rootfs(fs_size, dst):
     print("[+] Finished adding rootfs")
 
 
-def zip(src, dst):
+def make_zip(src, dst):
     print("[i] Creating zip file: " + dst)
 
     try:
@@ -1170,7 +1170,7 @@ def main():
     if args.uninstaller:
         out_path = os.path.join(tmp_path, "uninstaller")
         copytree("uninstaller", out_path)
-        zip(out_path, file_tag)
+        make_zip(out_path, file_tag)
 
         print("[+] Created uninstaller: " + file_tag)
     # Only build a boot-patch/kernel installer zip and exit if --installer is specified
@@ -1178,7 +1178,7 @@ def main():
         setup_installer(True)
 
         shutil.copy("boot-patcher/META-INF/com/google/android/update-binary-magisk-kernel", os.path.join(tmp_path, "boot-patcher/META-INF/com/google/android/update-binary"))
-        zip(os.path.join(tmp_path, "boot-patcher"), file_tag)
+        make_zip(os.path.join(tmp_path, "boot-patcher"), file_tag)
 
         print("[+] Created kernel installer: " + file_tag)
     else:
@@ -1186,11 +1186,11 @@ def main():
         if not args.no_installer:
             if not args.generic:
                 setup_installer()
-                zip(os.path.join(tmp_path, "boot-patcher"), os.path.join(tmp_path, "kernel-nethunter.zip"))
+                make_zip(os.path.join(tmp_path, "boot-patcher"), os.path.join(tmp_path, "kernel-nethunter.zip"))
 
         setup_nethunter()
 
-        zip(tmp_path, file_tag)
+        make_zip(tmp_path, file_tag)
 
         #
         # Post zip creation
