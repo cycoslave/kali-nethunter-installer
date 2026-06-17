@@ -8,6 +8,8 @@
 ## Troubleshoot: Save log via Magisk && $ adb shell 'cat /sdcard/Download/magisk_install_log_*.log; rm /sdcard/Download/magisk_install_log_*.log'
 
 do_flash() {
+  export TARGET=$(getprop ro.product.device)
+  ui_print "* Target device: $TARGET"
   ui_print "* Found Kali kernel to be installed: $KERNEL"
   ## Kernel only installer in Magisk
   mkdir -p "$TMP/boot-patcher"

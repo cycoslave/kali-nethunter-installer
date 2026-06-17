@@ -294,8 +294,11 @@ do_devicecheck() {
   product=$(getprop ro.build.product 2>/dev/null);
   vendordevice=$(getprop ro.product.vendor.device 2>/dev/null);
   vendorproduct=$(getprop ro.vendor.product.device 2>/dev/null);
+  target=$TARGET;
+  ui_print "- DEVICENAME: $device";
   for testname in $(file_getprop anykernel.sh 'device.name.*'); do
-    for devicename in $device $product $vendordevice $vendorproduct; do
+    ui_print "- TESTNAME: $testname";
+    for devicename in $device $product $vendordevice $vendorproduct $target; do
       if [ "$devicename" == "$testname" ]; then
         ui_print "- $testname";
         match=1;
