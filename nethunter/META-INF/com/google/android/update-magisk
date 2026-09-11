@@ -1,11 +1,17 @@
-## [Magisk] [nethunter] [This is sourced, not a standalone script]
-## Kali NetHunter installation script for Magisk
+## [Magisk & KernelSU] [nethunter] [This is sourced, not a standalone script]
+## Kali NetHunter installation script for Magisk / KernelSU
 ##
 ## REF: https://topjohnwu.github.io/Magisk/guides.html
 ##      https://github.com/topjohnwu/Magisk/blob/master/scripts/update_binary.sh
 ##      https://github.com/topjohnwu/Magisk/blob/master/scripts/util_functions.sh
 ##
 ## Troubleshoot: Save log via Magisk && $ adb shell 'cat /sdcard/Download/magisk_install_log_*.log; rm /sdcard/Download/magisk_install_log_*.log'
+
+## $KSU_INSTALL is exported by update-binary: true when running under
+## KernelSU's module installer shim (ksud installer.sh), which already
+## provides ui_print, abort, set_perm*, mktouch, grep_prop,
+## api_level_arch_detect, mount_partitions, boot_actions, and
+## MAGISK_VER/MAGISK_VER_CODE compatibility variables.
 
 symlink() {
   ln -sf "$1" "$2" 2>/dev/null
@@ -15,6 +21,15 @@ symlink() {
 do_flash() {
   ui_print "* Found Kali kernel to be installed: $KERNEL"
   unzip -p "$ZIPFILE" "$KERNEL" > "$KERNEL" || print "! Failed to extract"
+
+  ## KernelSU: kernel flashing from inside a module install is not supported.
+  ## The bundled kernel zip is AnyKernel3-based and can be flashed directly
+  ## from the KernelSU (Next) manager: "Flash AnyKernel Zip".
+  if $KSU_INSTALL; then
+    ui_print "  - Kernel flashing is skipped under KernelSU"
+    ui_print "  - Flash $KERNEL via the manager's 'Flash AnyKernel Zip' instead"
+    return 0
+  fi
 
   ## #1 - Down side the output isn't formatted
   #sh $TMP/tools/magic-flash.sh $KERNEL 2>&1 || abort "! magic-flash.sh failed"
@@ -78,24 +93,31 @@ push_modules() {
 #########################
 # Install module
 #########################
-rm -rf $TMPDIR
+## KernelSU: keep the shim's $TMPDIR (under /data, persistent and large);
+## Magisk's /dev/tmp is a tmpfs that may be too small for the unpack step.
+if ! $KSU_INSTALL; then
+  TMPDIR=/dev/tmp
+fi
+rm -rf $TMPDIR/nethunter
 mkdir -p $TMPDIR
 chcon u:object_r:system_file:s0 $TMPDIR
 cd $TMPDIR
 
-setup_flashable
-mount_partitions || true
-api_level_arch_detect
+if ! $KSU_INSTALL; then
+  setup_flashable
+  mount_partitions || true
+  api_level_arch_detect
 
-## Setup BusyBox and binaries
-boot_actions
+  ## Setup BusyBox and binaries
+  boot_actions
+fi
 
 ## Extract prop file
 unzip -o "$ZIPFILE" module.prop -d $TMPDIR >&2 || print "! Failed to extract"
 [ ! -f $TMPDIR/module.prop ] && abort "! Unable to extract zip file!"
 
-## Extract post-fd-data script
-unzip -o "$ZIPFILE" post-fd-data.sh -d $TMPDIR >&2
+## Extract post-fs-data script
+unzip -o "$ZIPFILE" post-fs-data.sh -d $TMPDIR >&2
 [ ! -f $TMPDIR/module.prop ] && abort "! Unable to extract zip file!"
 
 MODDIRNAME=modules_update
@@ -103,36 +125,51 @@ MODULEROOT=/data/adb/$MODDIRNAME
 MODID=$(grep_prop id $TMPDIR/module.prop)
 MODNAME=$(grep_prop name $TMPDIR/module.prop)
 MODAUTH=$(grep_prop author $TMPDIR/module.prop)
-MODPATH=$MODULEROOT/$MODID
+## KernelSU: keep the shim-provided $MODPATH (/data/adb/modules_update/<id>,
+## already populated with the extracted module)
+if ! $KSU_INSTALL; then
+  MODPATH=$MODULEROOT/$MODID
+fi
 
 ## Create mod paths
-rm -rf $MODPATH
+## KernelSU: MODPATH was already created by the installer shim and contains
+## the extracted module (minus META-INF/*); don't wipe it here, our staged
+## files land inside $MODPATH/system below.
+if ! $KSU_INSTALL; then
+  rm -rf $MODPATH
+fi
 mkdir -p $MODPATH || abort "! Unable to: mkdir -p $MODPATH"
 #</REF: ./scripts/util_functions.sh>
 
 ## Define several variables
 [ -z "$TMPDIR" ] && TMPDIR=/dev/tmp
-[ -n "$ZIP" ] && { ZIPFILE="$ZIP"; unset ZIP; }
-[ -z "$ZIPFILE" ] && ZIPFILE="$3"
+[ -n "${ZIP:-}" ] && { ZIPFILE="$ZIP"; unset ZIP; }
+[ -z "$ZIPFILE" ] && ZIPFILE="${3:-}"
 DIR=$(dirname "$ZIPFILE")
 TMP=$TMPDIR/$MODID
 
 ## Magisk manager/booted flashing support
-OUTFD=/proc/self/fd/0
-[ -e /data/adb/magisk ] && ADB=adb
-if [ -e /data/$ADB/magisk ]; then
-  [ -e /magisk/.core/busybox ] && MAGISKBB=/magisk/.core/busybox
-  [ -e /sbin/.core/busybox ] && MAGISKBB=/sbin/.core/busybox
-  [ -e /sbin/.magisk/busybox ] && MAGISKBB=/sbin/.magisk/busybox
-  [ -e /dev/*/.magisk/busybox ] && MAGISKBB=$(echo /dev/*/.magisk/busybox)
-  [ -e /data/$ADB/ksu/bin/busybox ] && MAGISKBB=/data/$ADB/ksu/bin/busybox
-  [ -e /data/$ADB/ap/bin/busybox ] && MAGISKBB=/data/$ADB/ap/bin/busybox
-  [ "$MAGISKBB" ] && export PATH="$MAGISKBB:$PATH"
-  [ "$MAGISKBB" ] \
-    && debug "MAGISKBB: $MAGISKBB" \
-    || debug "Inside of Magisk without BusyBox"
-elif [ ! -f "$MAGISKBB" ]; then
-  debug "Not inside of Magisk?"
+## KernelSU: the shim exports OUTFD (stdout pipe); don't clobber it
+OUTFD=${OUTFD:-/proc/self/fd/0}
+if $KSU_INSTALL; then
+  ## KernelSU: ksud's installer shim already prepends its busybox to PATH
+  [ -e /data/adb/ksu/bin/busybox ] && export PATH="/data/adb/ksu/bin/busybox:$PATH"
+elif [ -e /data/adb/magisk ]; then
+  ADB=adb
+  if [ -e /data/$ADB/magisk ]; then
+    [ -e /magisk/.core/busybox ] && MAGISKBB=/magisk/.core/busybox
+    [ -e /sbin/.core/busybox ] && MAGISKBB=/sbin/.core/busybox
+    [ -e /sbin/.magisk/busybox ] && MAGISKBB=/sbin/.magisk/busybox
+    [ -e /dev/*/.magisk/busybox ] && MAGISKBB=$(echo /dev/*/.magisk/busybox)
+    [ -e /data/$ADB/ksu/bin/busybox ] && MAGISKBB=/data/$ADB/ksu/bin/busybox
+    [ -e /data/$ADB/ap/bin/busybox ] && MAGISKBB=/data/$ADB/ap/bin/busybox
+    [ "$MAGISKBB" ] && export PATH="$MAGISKBB:$PATH"
+    [ "$MAGISKBB" ] \
+      && debug "MAGISKBB: $MAGISKBB" \
+      || debug "Inside of Magisk without BusyBox"
+  elif [ ! -f "$MAGISKBB" ]; then
+    debug "Not inside of Magisk?"
+  fi
 fi
 
 ## Define modules target dirs
@@ -142,8 +179,12 @@ if [ -e /data/adb/modules ]; then
 fi
 
 ## Set target paths
-[ ! -z $MODPTH ] || MODPATH=$MNT/$MODID
-TARGET=$MNT$MAGISK
+## KernelSU: keep the shim-provided $MODPATH (it is where the module was
+## extracted and where the manager expects the module to live).
+if ! $KSU_INSTALL; then
+  [ ! -z $MODPTH ] || MODPATH=$MNT/$MODID
+fi
+TARGET=$MODPATH/system
 ETC=$TARGET/etc
 BIN=$TARGET/bin
 
@@ -183,23 +224,27 @@ unzip -qq "$ZIPFILE" -x "kalifs-*" || print "! Failed to extract"
 #------------------------------------------------------------------------------
 
 ## Setup environment before installations
-##   Mount System as r/w just incase we need it
+##   KernelSU: no remount needed - everything lands in the module overlay
+##             ($MODPATH/system) and the manager handles the rest.
+##   Magisk:   Mount System as r/w just in case we need it.
 ui_print "* Setting environment"
 DYNAMIC=false
 SAR=false
-if [ -d /dev/block/mapper ]; then
-  for block in system; do
-    for slot in "" _a _b; do
-      blockdev --setrw /dev/block/mapper/$block$slot 2>/dev/null
+if ! $KSU_INSTALL; then
+  if [ -d /dev/block/mapper ]; then
+    for block in system; do
+      for slot in "" _a _b; do
+        blockdev --setrw /dev/block/mapper/$block$slot 2>/dev/null
+      done
     done
-  done
-  DYNAMIC=true
+    DYNAMIC=true
+  fi
+  mount -o rw,remount -t auto /system || mount /system || true
+  [ $? != 0 ] && mount -o rw,remount -t auto / && SAR=true
 fi
-mount -o rw,remount -t auto /system || mount /system || true
-[ $? != 0 ] && mount -o rw,remount -t auto / && SAR=true
 
 ## Additional setup for installing apps via pm
-[[ "$(getenforce)" == "Enforcing" ]] && ENFORCE=true || ENFORCE=false
+if [ "$(getenforce)" = "Enforcing" ]; then ENFORCE=true; else ENFORCE=false; fi
 $ENFORCE && setenforce 0
 VERIFY=$(settings get global verifier_verify_adb_installs)
 settings put global verifier_verify_adb_installs 0
@@ -322,24 +367,28 @@ fi
 
 [ -d $TMP/system/lib ] && {
   ui_print "* Copying 32-bit shared libraries to /system/lib"
+  mkdir -p "$TARGET"
   cp -r "$TMP/system/lib" "$TARGET/"
   set_perm_recursive "$TARGET/lib" 0 0 0755 0644
 }
 
 [ -d $TMP/system/lib64 ] && {
   ui_print "* Copying 64-bit shared libraries to /system/lib64"
+  mkdir -p "$TARGET"
   cp -r "$TMP/system/lib64" "$TARGET/"
   set_perm_recursive "$TARGET/lib64" 0 0 0755 0644
 }
 
 [ -d $TMP/system/bin ] && {
   ui_print "* Installing /system/bin binaries"
+  mkdir -p "$TARGET"
   cp -r "$TMP/system/bin" "$TARGET/"
   set_perm_recursive "$BIN" 0 0 0755 0755
 }
 
 [ -d $TMP/boot-patcher/system/xbin ] && {
   ui_print "* Installing hid-keyboard to /system/xbin"
+  mkdir -p "$XBIN"
   cp -r $TMP/boot-patcher/system/xbin/* "$XBIN/"
   set_perm_recursive "$XBIN" 0 0 0755 0755
 }
@@ -367,7 +416,6 @@ fi
 [ -e $TMP/system/addon.d/80-nethunter.sh ] && {
   ui_print "* Installing /system/addon.d backup scripts"
   mkdir -p "$TARGET/addon.d"
-  cp "$TMP/system/addon.d/80-nethunter.sh" "$TARGET/"
   cp "$TMP/system/addon.d/80-nethunter.sh" "$TARGET/addon.d/"
   set_perm_recursive "$TARGET/addon.d" 0 0 0755 0644
 }
@@ -378,15 +426,16 @@ fi
 ## May need to start up NetHunter.apk first!
 if [ -e /data/data/com.offsec.nethunter/assets/scripts/ ]; then
   ui_print "* Symlinking NetHunter.apk boot scripts"
+  mkdir -p "$BIN"
   symlink "/data/data/com.offsec.nethunter/assets/scripts/bootkali"       "$TARGET/bin/bootkali"       || ui_print "[!] Missing bootkali"
   symlink "/data/data/com.offsec.nethunter/assets/scripts/bootkali_init"  "$TARGET/bin/bootkali_init"  || ui_print "[!] Missing bootkali_init"
   symlink "/data/data/com.offsec.nethunter/assets/scripts/bootkali_login" "$TARGET/bin/bootkali_login" || ui_print "[!] Missing bootkali_login"
   symlink "/data/data/com.offsec.nethunter/assets/scripts/bootkali_bash"  "$TARGET/bin/bootkali_bash"  || ui_print "[!] Missing bootkali_bash"
   symlink "/data/data/com.offsec.nethunter/assets/scripts/killkali"       "$TARGET/bin/killkali"       || ui_print "[!] Missing killkali"
 else
-  ui_print "[!] Magisk doesn't have permission to access boot scripts"
+  ui_print "[!] Skipping bootkali symlinks (NetHunter app data not present yet)"
 fi
-set_perm_recursive "$BIN" 0 0 0755 0755
+[ -d "$BIN" ] && set_perm_recursive "$BIN" 0 0 0755 0755
 
 #------------------------------------------------------------------------------
 
@@ -485,20 +534,29 @@ flash_kernel || ui_print "[!] Failed to flash kernel"
 
 ## Install Kali chroot
 ui_print "* Installing Kali chroot"
+## install-chroot.sh uses $BB for tar; the recovery flow sets it via get_bb()
+## but this module flow never did - use the NetHunter BusyBox we just installed
+BB=$(ls $XBIN/busybox_nh-* 2>/dev/null | sort -t- -k3 -n | tail -n 1)
+[ -x "$BB" ] || BB=tar
 source $TMP/tools/install-chroot.sh || abort "! install-chroot.sh"   # Don't spawn a new session (aka using sh), do in current session (able to pass variables/functions)
 #print "* Done installing Kali chroot"
 
 #------------------------------------------------------------------------------
 
 ## Random important Magisk stuff (Don't remove)
-ui_print "* Important Magisk items"
-cp -fp $TMP/module.prop $MNT/$MODID/
-cp -fp $TMP/post-fs-data.sh $MNT/$MODID/
-touch $MNT/$MODID/auto_mount
-[ -e /data/adb/modules ] && IMGMNT=/data/adb/modules
-mkdir -p "$IMGMNT/$MODID"
-touch "$IMGMNT/$MODID/update"
-cp -fp $TMP/module.prop "$IMGMNT/$MODID/"
+## KernelSU: the shim already manages module.prop / post-fs-data.sh / service
+## marker files; duplicating them into the "live" modules dir mid-install
+## would confuse the manager's bookkeeping.
+if ! $KSU_INSTALL; then
+  ui_print "* Important Magisk items"
+  cp -fp $TMP/module.prop $MNT/$MODID/
+  cp -fp $TMP/post-fs-data.sh $MNT/$MODID/
+  touch $MNT/$MODID/auto_mount
+  [ -e /data/adb/modules ] && IMGMNT=/data/adb/modules
+  mkdir -p "$IMGMNT/$MODID"
+  touch "$IMGMNT/$MODID/update"
+  cp -fp $TMP/module.prop "$IMGMNT/$MODID/"
+fi
 
 #------------------------------------------------------------------------------
 
@@ -506,21 +564,23 @@ ui_print "* Restoring environment"
 cd /
 
 ## Restore environment after installations
-if [ -d /dev/block/mapper ]; then
-  for block in system; do
-    for slot in "" _a _b; do
-      blockdev --setro /dev/block/mapper/$block$slot 2>/dev/null
+if ! $KSU_INSTALL; then
+  if [ -d /dev/block/mapper ]; then
+    for block in system; do
+      for slot in "" _a _b; do
+        blockdev --setro /dev/block/mapper/$block$slot 2>/dev/null
+      done
     done
-  done
+  fi
+  [ "$SAR" ] && mount -o ro,remount -t auto / || mount -o ro,remount -t auto /system
 fi
-[ "$SAR" ] && mount -o ro,remount -t auto / || mount -o ro,remount -t auto /system
 
 ## Restore also additional settings we did before
 settings put global verifier_verify_adb_installs $VERIFY
 $ENFORCE && setenforce 1
 
 ## Handle replace folders
-for TARGET in $REPLACE; do
+for TARGET in ${REPLACE:-}; do
   ui_print "* Replace target: $TARGET"
   mktouch $MODPATH$TARGET/.replace
 done
@@ -538,16 +598,19 @@ umask $UMASK
 
 #<REF: ./scripts/util_functions.sh>
 ## Update info for Magisk
-print "* Setting Magisk metadata"
-mktouch /data/adb/modules/$MODID/update
-rm -rf /data/adb/modules/$MODID/remove 2>/dev/null
-rm -rf /data/adb/modules/$MODID/disable 2>/dev/null
-cp -af $MODPATH/module.prop /data/adb/modules/$MODID/module.prop
+## KernelSU: skip - the shim owns these marker files
+if ! $KSU_INSTALL; then
+  print "* Setting Magisk metadata"
+  mktouch /data/adb/modules/$MODID/update
+  rm -rf /data/adb/modules/$MODID/remove 2>/dev/null
+  rm -rf /data/adb/modules/$MODID/disable 2>/dev/null
+  cp -af $MODPATH/module.prop /data/adb/modules/$MODID/module.prop
 
-## Copy over custom sepolicy rules
-if [ -f $MODPATH/sepolicy.rule ]; then
-  print "* Installing custom sepolicy rules"
-  copy_preinit_files
+  ## Copy over custom sepolicy rules
+  if [ -f $MODPATH/sepolicy.rule ]; then
+    print "* Installing custom sepolicy rules"
+    copy_preinit_files
+  fi
 fi
 
 ## Remove stuff that doesn't belong to modules and clean up any empty directories
@@ -556,6 +619,11 @@ rm -rf $MODPATH/update-magisk \
        $MODPATH/customize.sh \
        $MODPATH/README.md \
        $MODPATH/.git*
+## KernelSU: the module overlay only mounts $MODPATH/system; the apks were
+## already installed via pm and the raw copies in $MODPATH/data are dead weight
+if $KSU_INSTALL; then
+  rm -rf $MODPATH/data
+fi
 #rmdir -p $MODPATH 2>/dev/null
 
 cd /
