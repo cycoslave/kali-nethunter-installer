@@ -399,7 +399,11 @@ def zip_rootfs(fs_size, dst):
         fs_file = "kalifs-{}-{}.tar.xz".format(fs_size, fs_arch)
         fs_localpath = os.path.join("data", "rootfs", fs_file)
 
-        zf = zipfile.ZipFile(dst, "a", zipfile.ZIP_DEFLATED)
+        # Store the rootfs entry rather than deflating it: the .tar.xz is
+        # already compressed, so deflate costs minutes of CPU for ~0 gain and
+        # forces the device-side `unzip -p` to inflate ~1.9 GB it doesn't need
+        # to. Append mode defaults to ZIP_STORED.
+        zf = zipfile.ZipFile(dst, "a")
         zf.write(os.path.abspath(fs_localpath), fs_file)
         print("[+]   Added: " + fs_file)
         zf.close()
