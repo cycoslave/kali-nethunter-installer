@@ -63,11 +63,11 @@ dl_supersu = {
 # $ ls -1 ./repo/com.offsec.n*.apk
 dl_apps = {
     # Store: https://store.nethunter.com/packages/com.offsec.nethunter/
-    # APK  : https://store.nethunter.com/repo/com.offsec.nethunter_2026061000.apk -> https://store.nethunter.com/NetHunter.apk
+    # APK  : https://store.nethunter.com/repo/com.offsec.nethunter_2026100700.apk -> https://store.nethunter.com/NetHunter.apk
     # VCS  : https://gitlab.com/kalilinux/nethunter/apps/kali-nethunter-app
     "NetHunter": [
         "https://store.nethunter.com/NetHunter.apk",
-        "07f06c48be7279993b4d823d9a84f4d3053d42a78506751b067aa80327565e7d028bcd0081fe84fbd9e4817fc83d44fbe3e32a19948ceb9a3a4661859bb5a5d9",
+        "23a99f5e3d049812c58376c04190dfc9acb63941756529bc5f9e5cf5127d93479abe56e755df42d54d6ba9093b57e32251a989a1fe5f218ad8c85362e2fba355",
     ],
 
     # Store: https://store.nethunter.com/packages/com.offsec.nhterm/
