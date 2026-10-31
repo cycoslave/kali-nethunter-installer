@@ -20,7 +20,14 @@ SKIPUNZIP=1
 ## (the shim skips its own unzip). META-INF/* and customize.sh are not
 ## module payload; the rest (module.prop, post-fs-data.sh, env.sh, tools/,
 ## system/, ...) is exactly what a manager expects to find in $MODPATH.
-unzip -o "$ZIPFILE" -x 'META-INF/*' 'customize.sh' -d "$MODPATH" >&2 || abort "! Failed to extract module files"
+##
+## kalifs-* is excluded deliberately: a bundled rootfs is ~1.9 GB, and
+## tools/install-chroot.sh reads it straight out of $ZIPFILE
+## (unzip -p "$ZIPFILE" "$KALIFS" | tar -xJf -). Unpacking it here as well
+## would leave a dead 1.9 GB tarball in the module dir forever, and drag
+## set_perm_recursive across all of it. update-magisk already unpacks
+## with -x "kalifs-*" for the same reason.
+unzip -o "$ZIPFILE" -x 'META-INF/*' 'customize.sh' 'kalifs-*' -d "$MODPATH" >&2 || abort "! Failed to extract module files"
 
 ## Default permissions (mirrors what the shim would have done)
 set_perm_recursive "$MODPATH" 0 0 0755 0644
