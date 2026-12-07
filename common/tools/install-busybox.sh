@@ -10,7 +10,7 @@ ls $TMP/tools/busybox_nh-* 1>/dev/null 2>&1 || {
   return 1
 }
 
-if $BOOTIMAGE; then
+if [ -n "${BOOTIMAGE:-}" ]; then
   ## util_functions.sh to get grep_prop() working
   ##   boot-patcher doesn't (yet?) support Magisk, but Magisk's file should be there due to nethunter pre-extracting/setting up
   source /data/adb/magisk/util_functions.sh || print "  ! Issue with util_functions.sh"

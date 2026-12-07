@@ -147,9 +147,17 @@ set_perm_recursive 0 0 755 644 $ramdisk/*
 set_perm_recursive 0 0 750 750 $ramdisk/init* $ramdisk/sbin
 
 ## AnyKernel install
-dump_boot
+split_boot; # Pull block and split headers without touching ramdisk logic
 
-write_boot
+if [ -f "$splitimg/ramdisk.cpio" ] || [ -f "$splitimg/ramdisk.cpio.gz" ]; then
+    ui_print "- Ramdisk detected! Performing ramdisk unpack and repack...";
+    unpack_ramdisk;
+    write_boot;
+else
+    ui_print "- No ramdisk found in boot image (system-as-root).";
+    ui_print "- Proceeding with direct kernel-only injection...";
+    flash_boot;
+fi
 ## end install
 
 ui_print "- AnyKernel done"

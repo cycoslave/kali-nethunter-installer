@@ -1,10 +1,20 @@
-## [Magisk] [nethunter] [This is standalone script, not sourced]
+## [Magisk & KernelSU] [nethunter] [This is standalone script, not sourced]
 ##
 ## REF: ./nethunter/META-INF/com/google/android/update-recovery:get_bb() & $MAGISKBB
 ##      ./nethunter/post-fs-data.sh
 ##      ./nethunter/tools/install-chroot.sh
 
 MODDIR="${0%/*}"
+
+## KernelSU Next with a metamodule (e.g. meta-overlayfs): module content is
+## served from an ext4 image that is populated at INSTALL time (metainstall.sh
+## copies $MODPATH/system into it) and this script runs BEFORE that image is
+## mounted at boot, so anything written here would never reach the overlay.
+## The BusyBox applet farm is generated in customize.sh instead; nothing to do.
+## Plain Magisk and plain KernelSU mount $MODDIR/system directly, so the
+## runtime generation below stays for them.
+[ -L /data/adb/metamodule ] && exit 0
+
 TARGET=$MODDIR/system
 BIN=$TARGET/bin
 
@@ -14,10 +24,15 @@ else
   XBIN=$TARGET/bin
 fi
 
+[ -d "$XBIN" ] || exit 0
+
 rm -f $XBIN/busybox_nh
 cd $XBIN/
-busybox_nh=$( (ls -v busybox_nh-* || ls busybox_nh-*) | tail -n 1 ) # Alt: BB_latest=$( (ls -v busybox_nh-* 2>/dev/null || ls busybox_nh-*) | tail -n 1)
-[ -z "$busybox_nh" ] && print "! Failed to find busybox_nh in $XBIN" && return 1
+## Pick the highest busybox_nh-* version. 'ls -v' (version sort) is a GNU
+## extension - toybox ls rejects it, so sort numerically on the major version
+## instead (works everywhere).
+busybox_nh=$(ls busybox_nh-* 2>/dev/null | sort -t- -k3 -n | tail -n 1)
+[ -z "$busybox_nh" ] && exit 1
 #BB=$XBIN/$busybox_nh # Use NetHunter BusyBox from ./arch/<arch>/tools/ # Alt: export BB=$TMP/$busybox_nh
 ln -sf $XBIN/$busybox_nh busybox_nh # Alt: $XBIN/$busybox_nh ln -sf $busybox_nh busybox_nh
 
@@ -46,3 +61,5 @@ done
 
 chmod 755 *
 chcon u:object_r:system_file:s0 *
+
+exit 0

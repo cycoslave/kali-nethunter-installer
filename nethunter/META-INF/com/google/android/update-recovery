@@ -689,12 +689,33 @@ progress 0.7
   install "/system/80-nethunter.sh" 0755 0755 "${SYSTEM}/80-nethunter.sh"
 }
 
-print "* Symlinking NetHunter.apk boot scripts"
-symlink "/data/data/com.offsec.nethunter/assets/scripts/bootkali" "${SYSTEM}/bin/bootkali"
-symlink "/data/data/com.offsec.nethunter/assets/scripts/bootkali_init" "${SYSTEM}/bin/bootkali_init"
-symlink "/data/data/com.offsec.nethunter/assets/scripts/bootkali_login" "${SYSTEM}/bin/bootkali_login"
-symlink "/data/data/com.offsec.nethunter/assets/scripts/bootkali_bash" "${SYSTEM}/bin/bootkali_bash"
-symlink "/data/data/com.offsec.nethunter/assets/scripts/killkali" "${SYSTEM}/bin/killkali"
+## Symlink bootkali* scripts for using in another terminals
+## May need to start up NetHunter.apk first!
+##
+## These scripts live in the APK under assets/, but AssetManager paths are
+## relative to assets/ - the APK opens "scripts/bootkali" and extracts it to
+## <data>/scripts/bootkali. <data>/assets/scripts/ never exists on disk.
+## Probe the locations the APK has extracted to over the years, newest first.
+NH_SCRIPTS=
+for d in /data/data/com.offsec.nethunter/scripts \
+         /data/data/com.offsec.nethunter/files/scripts \
+         /data/data/com.offsec.nethunter/assets/scripts; do
+  if [ -e "$d/bootkali" ]; then
+    NH_SCRIPTS=$d
+    break
+  fi
+done
+
+if [ -n "$NH_SCRIPTS" ]; then
+  print "* Symlinking NetHunter.apk boot scripts"
+  symlink "$NH_SCRIPTS/bootkali"       "${SYSTEM}/bin/bootkali"
+  symlink "$NH_SCRIPTS/bootkali_init"  "${SYSTEM}/bin/bootkali_init"
+  symlink "$NH_SCRIPTS/bootkali_login" "${SYSTEM}/bin/bootkali_login"
+  symlink "$NH_SCRIPTS/bootkali_bash"  "${SYSTEM}/bin/bootkali_bash"
+  symlink "$NH_SCRIPTS/killkali"       "${SYSTEM}/bin/killkali"
+else
+  print "[!] Skipping bootkali symlinks (NetHunter app data not present yet)"
+fi
 
 progress 0.8
 

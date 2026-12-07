@@ -2,7 +2,7 @@
 ## Kali NetHunter installer
 ##
 ## Detect bootmode
-##   BOOTMODE=true  = Device has booted into system (NetHunter installed as Magisk module)
+##   BOOTMODE=true  = Device has booted into system (NetHunter installed as Magisk/KernelSU module)
 ##   BOOTMODE=false = Device has booted into recovery (NetHunter installed through TWRP)
 ##
 ## Apps
@@ -68,18 +68,21 @@ extract_file() {
 [ -z $BOOTMODE ] && BOOTMODE=false
 #</REF: ./scripts/util_functions.sh>
 
-if [ "$3" ]; then
+if [ "${3:-}" ]; then
   ZIPFILE=$3
   console=/proc/$$/fd/$2
   # Write the location of the console buffer to /tmp/console for other scripts to use
   [ -d /tmp ] && echo "$console" > /tmp/console        # Magisk doesn't have /tmp
+elif [ -f /tmp/console ]; then
+  console=$(cat /tmp/console)   # Magisk doesn't have /tmp
+  [ "$console" ] || console=/proc/self/fd/1
 else
-  [ -f /tmp/console ] && console=$(cat /tmp/console)   # Magisk doesn't have /tmp
-  [ "$console" ] || console=/proc/$$/fd/1
+  ## Sourced from customize.sh (module install): output goes to stdout
+  console=/proc/self/fd/1
 fi
 
 DEBUG=${DEBUG:-}
-TMPDIR=/dev/tmp
+[ -n "$TMPDIR" ] || TMPDIR=/dev/tmp
 export TMP=$TMPDIR/nethunter # Doesn't matter if sh / source
 
 #------------------------------------------------------------------------------
@@ -99,7 +102,11 @@ print "#                                              #"
 print "###  ############# NetHunter ###################"
 print ""
 if $BOOTMODE; then
-print "* NetHunter (Magisk)"        # Skipping indent formatting
+  if [ "$KSU" = "true" ] || [ "$KSU_VER_CODE" ]; then
+    print "* NetHunter (KernelSU)"
+  else
+    print "* NetHunter (Magisk)"
+  fi
 else
 print "* NetHunter (Recovery/TWRP)" # Skipping indent formatting
 fi
@@ -108,9 +115,18 @@ print ""
 
 mount /data || true # May fail, if we don't have /etc/fstab
 
+## KernelSU detection: ksud's installer shim exports KSU=true (and KSU_VER_CODE)
+## before sourcing customize.sh; it already provides ui_print, abort, set_perm*,
+## mktouch, grep_prop, api_level_arch_detect, mount_partitions, boot_actions and
+## MAGISK_VER/MAGISK_VER_CODE compat variables. Nothing needs sourcing.
+KSU_INSTALL=false
+if [ "$KSU" = "true" ] || [ -n "$KSU_VER_CODE" ]; then
+  KSU_INSTALL=true
+fi
+
 if $BOOTMODE; then
   #####################################################
-  ## Install in Magisk                               ##
+  ## Install in Magisk or KernelSU                   ##
   ##   ./scripts/util_functions.sh: install_module() ##
   #####################################################
   set_perm() {
@@ -123,11 +139,11 @@ if $BOOTMODE; then
 
   set_perm_recursive() {
     find $1 -type d 2>/dev/null | while read dir; do
-      set_perm $dir $2 $3 $4 $6
+      set_perm $dir $2 $3 $4 ${6:-}
     done
 
     find $1 -type f -o -type l 2>/dev/null | while read file; do
-      set_perm $file $2 $3 $5 $6
+      set_perm $file $2 $3 $5 ${6:-}
     done
   }
 
@@ -139,14 +155,18 @@ if $BOOTMODE; then
   }
 
   ## REF: ./scripts/module_installer.sh
-  [ -f /data/adb/magisk/util_functions.sh ] || require_new_magisk
-  source /data/adb/magisk/util_functions.sh || print "! Issue with util_functions.sh"
-  [ $MAGISK_VER_CODE -lt 20400 ] && require_new_magisk
+  ## KernelSU provides everything util_functions.sh would (see above),
+  ## so its hard Magisk requirement only applies to a Magisk install.
+  if ! $KSU_INSTALL; then
+    [ -f /data/adb/magisk/util_functions.sh ] || require_new_magisk
+    source /data/adb/magisk/util_functions.sh || print "! Issue with util_functions.sh"
+    [ $MAGISK_VER_CODE -lt 20400 ] && require_new_magisk
+  fi
 
   umask 022
 
   ## Make setup_flashable() happy
-  OUTFD=${OUTFD:- $2} # May already be defined ($ adb shell 'su -c magisk --install-module [...]')
+  OUTFD=${OUTFD:-${2:-1}} # May already be defined ($ adb shell 'su -c magisk --install-module [...]', or by a KernelSU manager)
 
   print "* Unpacking script"
   extract_file "$ZIPFILE" META-INF/com/google/android/update-magisk $TMP
@@ -154,7 +174,7 @@ if $BOOTMODE; then
 
   ## Default permissions
   set_perm_recursive $TMP 0 0 0755 0644
-  ## Run Magisk script (aka what would load customization script - ./nethunter/customize.sh)
+  ## Run Magisk/KernelSU script (aka what would load customization script - ./nethunter/customize.sh)
   [ -f $TMP/META-INF/com/google/android/update-magisk ] && source $TMP/META-INF/com/google/android/update-magisk    # Don't spawn a new session (aka using sh), do in current session (able to pass variables/functions)
 else
   #####################################################

@@ -4,17 +4,34 @@
 ## Script to build/compile/merge Kali NetHunter installer per device model's kernel id
 ##
 ## Usage:
-##   $ ./$0 -i <input file> -o <output directory> -r <release>
+##   $ ./build.py -k <kernel-id> --<android-version> [--rootfs <size>] [--release <version>] [options]
 ##
-## E.g.:
-##   $ ./build.py -d hammerhead --marshmallow --rootfs full --release 2024.3
+## Common options:
+##   -k, --kernel <id>        Kernel ID from kernels/devices.yml (e.g. hammerhead)
+##   -g, --generic <arch>     Build a generic installer (modifies ramdisk only)
+##   --<android>              Android version: --kitkat/-4 ... --sixteen/-16, or --wearos/-w
+##   -fs, --rootfs <size>     Bundle Kali rootfs: full | minimal | nano
+##   -r, --release <version>  NetHunter release version (defaults to a timestamp)
+##   -u, --uninstaller        Build an uninstaller zip instead
+##   -i, --installer          Build only the kernel installer (boot-patcher)
+##       --no-installer       Build without the kernel installer
+##       --no-branding        Build without wallpaper / boot animation
+##       --no-freespace-check Build without the free-space check
+##   -su, --supersu           Include SuperSU (Android <= 9 only)
+##   -f, --force-download     Force re-downloading external resources
+##       --force              Force zip creation even when not recommended
+##
+## Examples:
+##   $ ./build.py -k hammerhead --marshmallow --rootfs full --release 2026.2
+##   $ ./build.py -g arm64 --thirteen
+##   $ ./build.py --uninstaller --release 2026.2
+##   $ ./build.py -i -k hammerhead --marshmallow
 ##
 ## Dependencies:
 ##   $ sudo apt -y install python3 python3-requests python3-yaml
 ##   OR
 ##   $ python3 -m venv .env; source .env/bin/activate; python3 -m pip install requests pyyaml
 
-from __future__ import print_function
 import argparse
 import datetime
 import fnmatch
@@ -46,11 +63,11 @@ dl_supersu = {
 # $ ls -1 ./repo/com.offsec.n*.apk
 dl_apps = {
     # Store: https://store.nethunter.com/packages/com.offsec.nethunter/
-    # APK  : https://store.nethunter.com/repo/com.offsec.nethunter_2025120200.apk -> https://store.nethunter.com/NetHunter.apk
+    # APK  : https://store.nethunter.com/repo/com.offsec.nethunter_2026100700.apk -> https://store.nethunter.com/NetHunter.apk
     # VCS  : https://gitlab.com/kalilinux/nethunter/apps/kali-nethunter-app
     "NetHunter": [
         "https://store.nethunter.com/NetHunter.apk",
-        "89bc7efd2a9c13afcbabc059769198fec72a4430a96ce358e5f8b91218005529b6259b9828ee3bac99e3c56fced79a79d7aa90771869f9768f23452b14f4caec",
+        "23a99f5e3d049812c58376c04190dfc9acb63941756529bc5f9e5cf5127d93479abe56e755df42d54d6ba9093b57e32251a989a1fe5f218ad8c85362e2fba355",
     ],
 
     # Store: https://store.nethunter.com/packages/com.offsec.nhterm/
@@ -94,7 +111,7 @@ def copytree(src, dst):
         global IgnoredFiles
         for pattern in IgnoredFiles:
             if fnmatch.fnmatch(f, pattern):
-                return
+                return False
         return True
 
     for sdir, subdirs, files in os.walk(src):
@@ -264,6 +281,36 @@ def download_nethunter_apps():
     print("[+] Finished downloading all NetHunter apps")
 
 
+def fetch_published_sha256(sums_url, target_filename):
+    try:
+        r = requests.get(sums_url, headers=dl_headers, timeout=15)
+        r.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        abort("Could not fetch published hashes from %s: %s" % (sums_url, e))
+
+    for line in r.text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split(None, 1)
+        if len(parts) != 2:
+            continue
+        published_hash, name = parts[0], parts[1].lstrip("*").strip()
+        # SHA256 hex digest is exactly 64 chars
+        if len(published_hash) == 64 and name == target_filename:
+            return published_hash.lower()
+
+    abort("%s not listed in %s - cannot verify integrity" % (target_filename, sums_url))
+
+
+def sha256_of_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(8192), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def download_rootfs(fs_size):
     global arch
     global args
@@ -296,7 +343,17 @@ def download_rootfs(fs_size):
         print("[+] Found local Kali %s %s rootfs: %s (SHA512: %s)" % (fs_arch, fs_size, fs_localpath, fs_hash.hexdigest()))
     else:
         print("[i] Downloading Kali %s %s rootfs (last-snapshot)" % (fs_arch, fs_size))
-        download(fs_url, fs_localpath, False)  # TODO: We should add SHA512 retrieval function
+        # Fail-closed: Fetch the published SHA256SUMS BEFORE downloading.
+        #              If unreachable or doesn't list this rootfs, abort rather than silently downloading an unverified tarball.
+        expected_sha256 = fetch_published_sha256(fs_host + "SHA256SUMS", fs_file)
+        print("[i]   Expected SHA256: " + expected_sha256)
+        download(fs_url, fs_localpath, False)
+        actual_sha256 = sha256_of_file(fs_localpath)
+        print("[i]     Actual SHA256: " + actual_sha256)
+        if actual_sha256 != expected_sha256:
+            os.remove(fs_localpath)
+            abort("SHA256 mismatch for %s - downloaded file deleted" % fs_file)
+        print("[+]   Hash matches: OK")
 
     print("[+] Finished downloading Kali rootfs")
 
@@ -329,7 +386,7 @@ def check_rootfs(fs_size, dst):
                 args.rootfs = rootfs_replacement
         return dst, args
     except Exception as e:
-        print("[-] IOError = " + e.reason, file=sys.stderr)
+        print("[-] IOError = " + str(e), file=sys.stderr)
         abort('Unable to read rootfs file')
 
 def zip_rootfs(fs_size, dst):
@@ -342,18 +399,22 @@ def zip_rootfs(fs_size, dst):
         fs_file = "kalifs-{}-{}.tar.xz".format(fs_size, fs_arch)
         fs_localpath = os.path.join("data", "rootfs", fs_file)
 
-        zf = zipfile.ZipFile(dst, "a", zipfile.ZIP_DEFLATED)
+        # Store the rootfs entry rather than deflating it: the .tar.xz is
+        # already compressed, so deflate costs minutes of CPU for ~0 gain and
+        # forces the device-side `unzip -p` to inflate ~1.9 GB it doesn't need
+        # to. Append mode defaults to ZIP_STORED.
+        zf = zipfile.ZipFile(dst, "a")
         zf.write(os.path.abspath(fs_localpath), fs_file)
         print("[+]   Added: " + fs_file)
         zf.close()
     except IOError as e:
-        print("[-] IOError = " + e.reason, file=sys.stderr)
+        print("[-] IOError = " + str(e), file=sys.stderr)
         abort('Unable to add to the zip file')
 
     print("[+] Finished adding rootfs")
 
 
-def zip(src, dst):
+def make_zip(src, dst):
     print("[i] Creating zip file: " + dst)
 
     try:
@@ -367,7 +428,7 @@ def zip(src, dst):
                 print("[+]   Added: " + arcname)
         zf.close()
     except IOError as e:
-        print("[-] IOError = " + e.reason, file=sys.stderr)
+        print("[-] IOError = " + str(e), file=sys.stderr)
         abort('Unable to create the zip file')
 
     print("[+] Finished creating zip")
@@ -384,7 +445,7 @@ def read_key(key, default=""):
                 if android == version.get('android', default):
                     return version.get(key, default).replace('"', "")
         return YAML.get(key, default)
-    except:
+    except (NameError, KeyError, AttributeError, TypeError):
         return default
 
 
@@ -651,13 +712,13 @@ def cleanup(domsg=False):
 
 def done():
     cleanup()
-    exit(0)
+    sys.exit(0)
 
 
 def abort(err):
     print("[-] Error: " + err, file=sys.stderr)
     cleanup(True)
-    exit(1)
+    sys.exit(1)
 
 
 def scan_kernel_image():
@@ -761,12 +822,12 @@ def main():
     kernels = []
     for element in yml:
         for device_model in element.keys():
-            for kernel in element[device_model].get('kernels', default):
-                kernels.append(kernel.get('id', default))
+            for k in element[device_model].get('kernels', default):
+                kernels.append(k.get('id', default))
 
     help_device = "Allowed kernel IDs: \n"
-    for kernel in kernels:
-        help_device += "    %s\n" % kernel
+    for kernel_id in kernels:
+        help_device += "    %s\n" % kernel_id
 
     parser = argparse.ArgumentParser(
         description="Kali NetHunter Installer (flashable zip script builder)"
@@ -852,7 +913,7 @@ def main():
             "You seem to be having trouble deciding whether you want the kernel installer or not: --installer // --no-installer"
         )
     if args.kernel and args.generic:
-        abort('The device and generic switches are mutually exclusive: --device // --generic')
+        abort('The kernel and generic switches are mutually exclusive: --kernel // --generic')
 
     if args.kernel:
         if args.kernel in kernels:
@@ -995,12 +1056,7 @@ def main():
 
     if args.supersu:
         print("[i] Include SuperSU: true")
-        if android != "kitkat" or \
-           android != "lollipop" or \
-           android != "marshmallow" or \
-           android != "nougat" or \
-           android != "oreo" or \
-           android != "pie":
+        if android not in ("kitkat", "lollipop", "marshmallow", "nougat", "oreo", "pie"):
             print("[-]   Warning: SuperSU is EOL and only really works on Android Pie (9) or lower", file=sys.stderr)
 
     x = args.release if args.release else TimeStamp
@@ -1102,15 +1158,13 @@ def main():
         if args.rootfs:
             download_rootfs(args.rootfs)
 
-        # We don't need the apps or SuperSU if we are only building the kernel installer
-        if not args.installer:
-            download_nethunter_apps()
-            copytree(os.path.join("data", "apps"), os.path.join(tmp_path, "data", "app"))
+        download_nethunter_apps()
+        copytree(os.path.join("data", "apps"), os.path.join(tmp_path, "data", "app"))
 
-            # Download SuperSU if we want it
-            if args.supersu:
-                download_supersu()
-                shutil.copy(os.path.join("data", "supersu", "supersu.zip"), os.path.join(tmp_path, "supersu.zip"))
+        # Download SuperSU if we want it
+        if args.supersu:
+            download_supersu()
+            shutil.copy(os.path.join("data", "supersu", "supersu.zip"), os.path.join(tmp_path, "supersu.zip"))
 
     #
     # Do actions
@@ -1120,14 +1174,15 @@ def main():
     if args.uninstaller:
         out_path = os.path.join(tmp_path, "uninstaller")
         copytree("uninstaller", out_path)
-        zip(out_path, file_tag)
+        make_zip(out_path, file_tag)
 
         print("[+] Created uninstaller: " + file_tag)
     # Only build a boot-patch/kernel installer zip and exit if --installer is specified
     elif args.installer:
         setup_installer(True)
 
-        zip(os.path.join(tmp_path, "boot-patcher"), file_tag)
+        shutil.copy("boot-patcher/META-INF/com/google/android/update-binary-magisk-kernel", os.path.join(tmp_path, "boot-patcher/META-INF/com/google/android/update-binary"))
+        make_zip(os.path.join(tmp_path, "boot-patcher"), file_tag)
 
         print("[+] Created kernel installer: " + file_tag)
     else:
@@ -1135,11 +1190,11 @@ def main():
         if not args.no_installer:
             if not args.generic:
                 setup_installer()
-                zip(os.path.join(tmp_path, "boot-patcher"), os.path.join(tmp_path, "kernel-nethunter.zip"))
+                make_zip(os.path.join(tmp_path, "boot-patcher"), os.path.join(tmp_path, "kernel-nethunter.zip"))
 
         setup_nethunter()
 
-        zip(tmp_path, file_tag)
+        make_zip(tmp_path, file_tag)
 
         #
         # Post zip creation

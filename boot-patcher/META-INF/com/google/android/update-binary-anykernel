@@ -11,7 +11,7 @@
 
 #------------------------------------------------------------------------------
 
-# NetHuner additions
+# NetHunter additions
 [ -f "/tmp/console" ] && OUTFD=$(cat /tmp/console);
 [ "$OUTFD" ] || OUTFD=/proc/$$/fd/1;
 ZIPFILE="$3";
@@ -294,8 +294,11 @@ do_devicecheck() {
   product=$(getprop ro.build.product 2>/dev/null);
   vendordevice=$(getprop ro.product.vendor.device 2>/dev/null);
   vendorproduct=$(getprop ro.vendor.product.device 2>/dev/null);
+  target=$TARGET;
+  ui_print "- DEVICENAME: $device";
   for testname in $(file_getprop anykernel.sh 'device.name.*'); do
-    for devicename in $device $product $vendordevice $vendorproduct; do
+    ui_print "- TESTNAME: $testname";
+    for devicename in $device $product $vendordevice $vendorproduct $target; do
       if [ "$devicename" == "$testname" ]; then
         ui_print "- $testname";
         match=1;
@@ -304,7 +307,7 @@ do_devicecheck() {
     done;
   done;
   if [ ! "$match" ]; then
-    abort " " "Unsupported device. Aborting...";
+    abort " " "Unsupported device or codename not found. Aborting...";
   fi;
 }
 int2ver() {
@@ -440,7 +443,7 @@ do_modules() {
       ## Adjusted for NetHunter: Remove old modules directories
       if [ "$do_clean" = true ]; then
         existing_moddir=$(echo $modtarget | $BB sed 's/lib\/modules\/.*$/lib\/modules\//')
-        ui_print "- Removing existing modules directories in ${existing_moddir}";
+        #ui_print "- Removing existing modules directories in ${existing_moddir}";
         rm -rf ${existing_moddir}/../modules
         do_clean=false
       fi

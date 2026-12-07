@@ -38,7 +38,17 @@ f_dir_umount() {
   f_restore_setup
 
   print "  - Removing all fs mounts"
-  for i in "dev/pts" "dev/shm" dev proc sys system; do
+  ## dev/binderfs is bind-mounted under the chroot's dev by the NetHunter app's
+  ## bootkali_init (which binds the host's /dev/binderfs that Android's init
+  ## mounted), alongside dev/pts and dev/shm. That mount is unconditional in
+  ## bootkali_init - the app makes it, not the root solution, so this is not
+  ## KernelSU-specific. dev/pts and dev/shm are listed below; binderfs was not.
+  ## A mount that still has a submount attached cannot be force-unmounted at all,
+  ## so leaving binderfs out made `umount -f dev` fail with EBUSY and aborted the
+  ## whole chroot install - which means every re-install over an existing chroot
+  ## failed, while a first install (no previous chroot, so this function never
+  ## runs) succeeded.
+  for i in "dev/pts" "dev/shm" "dev/binderfs" dev proc sys system; do
     f_umount_fs "$i"
   done
 
@@ -76,7 +86,12 @@ f_umount_fs() {
   isAllunmounted=0
 
   if mountpoint -q $PRECHROOT/$1; then
-    if umount -f $PRECHROOT/$1; then
+    ## Lazy unmount first, force as a fallback. -f alone is not enough: it
+    ## fails outright on a mount with submounts still attached, and it can also
+    ## fail while a process still holds a file open under the mount. -l always
+    ## detaches, so the mount stops blocking the removal even when something is
+    ## still using it. killkali in the NetHunter app already unmounts this way.
+    if umount -l $PRECHROOT/$1 || umount -f $PRECHROOT/$1; then
       if [ ! "$1" = "dev/pts" -a ! "$1" = "dev/shm" ]; then
         if ! rm -rf $PRECHROOT/$1; then
           isAllunmounted=1
